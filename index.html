@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Painel ESP8266</title>
+  <style>
+    :root {
+      --bg-dark:#0f1720; --bg-light:#f6f7fb; --muted:#6b7280; --accent:#ff7f00;
+      --gas-blue:#07263f; --gas-red:#b92f2f; --level2-bg:#ffd54f; --level-default-bg:rgba(255,255,255,0.06);
+    }
+    * { box-sizing:border-box }
+    body {
+      font-family:Arial,Helvetica,sans-serif;
+      margin:0; padding:28px;
+      transition:background .18s,color .18s;
+      display:flex; justify-content:center; min-height:100vh;
+    }
+    .wrapper { width:100%; max-width:1100px }
+    .header {
+      display:flex; align-items:center; justify-content:space-between;
+      gap:16px; margin-bottom:22px;
+    }
+    .title { color:#00d9ff; font-weight:700; font-size:20px }
+    .controls { display:flex; gap:12px; align-items:center }
+    body.light { background:var(--bg-light); color:#0b1220 }
+    body.dark { background:var(--bg-dark); color:#e6eef8 }
+    .card {
+      background:rgba(255,255,255,0.02); border-radius:14px; padding:18px;
+      box-shadow:0 6px 18px rgba(2,6,23,0.15)
+    }
+    .layout { display:flex; gap:28px; align-items:flex-start; justify-content:space-between; flex-wrap:wrap }
+    .left { flex:1; min-width:360px }
+    .btn-row { display:flex; gap:12px; flex-wrap:wrap }
+    .btn {
+      background:var(--accent); border:none; padding:12px 20px; border-radius:12px;
+      font-weight:700; cursor:pointer; box-shadow:0 6px 0 rgba(0,0,0,0.12)
+    }
+    .btn.secondary {
+      background:transparent; color:inherit; border:1px solid rgba(255,255,255,0.06);
+      box-shadow:none; font-weight:600
+    }
+    .small { font-size:13px; color:var(--muted) }
+    .level-set { display:flex; gap:8px; margin-top:10px; align-items:center }
+    .select-level {
+      padding:10px 12px; border-radius:10px; border:1px solid rgba(0,0,0,0.06);
+      font-weight:700; background:#ffffff; color:#000; appearance:none
+    }
+    .gas-box {
+      width:320px; border-radius:14px; padding:20px; color:white;
+      display:flex; flex-direction:column; align-items:center; justify-content:center;
+      box-shadow:0 8px 24px rgba(0,0,0,0.12)
+    }
+    .gas-box h2 { margin:0 0 6px 0; font-size:16px; opacity:0.95 }
+    #gasValue { font-size:34px; font-weight:800; margin:6px 0 }
+    #levelRow { display:flex; align-items:center; gap:10px; margin-top:6px }
+    .level-badge {
+      background:#ffffff; padding:6px 12px; border-radius:10px; color:#000; font-weight:800;
+      display:inline-block; min-width:48px; text-align:center; box-shadow:0 4px 12px rgba(0,0,0,0.08)
+    }
+    .level-label { color:rgba(255,255,255,0.9); font-weight:700 }
+    .meta { font-size:13px; opacity:0.9 }
+    #popup {
+      position:fixed; left:50%; bottom:28px; transform:translateX(-50%);
+      background:#00d9ff; color:#03121a; padding:10px 14px; border-radius:10px;
+      display:none; font-weight:700
+    }
+    @media(max-width:880px) {
+      .layout { flex-direction:column; align-items:center }
+      .gas-box { width:90% }
+    }
+    .icon-sm { font-size:14px; margin-right:6px; opacity:0.95 }
+    .footer-small { font-size:12px; color:#999; margin-top:18px }
+  </style>
+</head>
+<body class="dark">
+  <div class="wrapper">
+    <div class="header">
+      <div class="title">Controle de LED e Buzzer - ESP8266</div>
+      <div class="controls">
+        <button class="btn secondary" id="themeToggle" onclick="toggleTheme()">
+          <span id="themeIcon" class="icon-sm">☾</span> Tema
+        </button>
+      </div>
+    </div>
+
+    <div class="layout">
+      <div class="left card">
+        <div class="btn-row">
+          <button class="btn" onclick="popup('LED ligado (simulação)')">Acender LED</button>
+          <button class="btn" onclick="popup('LED desligado (simulação)')">Apagar LED</button>
+          <button class="btn" onclick="popup('Buzzer acionado (simulação)')">Acionar Buzzer</button>
+          <button class="btn" onclick="popup('Buzzer desligado (simulação)')">Desligar Buzzer</button>
+        </div>
+
+        <div style="margin-top:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap">
+          <div class="small">Nível atual: <strong id="nivelAtualDisplay">--</strong></div>
+          <div class="level-set">
+            <select id="levelSelect" class="select-level" onchange="localSelectChanged()">
+              <option value="1">Nível 1</option>
+              <option value="2">Nível 2</option>
+              <option value="3">Nível 3</option>
+              <option value="4">Nível 4</option>
+              <option value="5">Nível 5</option>
+              <option value="6">Nível 6</option>
+            </select>
+            <button class="btn" style="padding:10px 14px" onclick="setNivelOnline()">Definir Nível</button>
+          </div>
+        </div>
+        <div style="margin-top:12px;" class="small">Este painel é uma versão online do sistema do ESP8266.</div>
+        <div class="footer-small">&copy; 2025 Sistema</div>
+      </div>
+
+      <div id="gasBox" class="gas-box" style="background:var(--gas-blue);">
+        <h2>Nível de Gás Detectado</h2>
+        <div id="gasValue">-- ppm</div>
+        <div id="levelRow">
+          <div class="level-label">Nível atual:</div>
+          <div class="level-badge" id="levelBadge">--</div>
+        </div>
+        <div class="meta" style="margin-top:8px">Limite atual: <strong id="limiteAtual">--</strong> ppm</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="popup"></div>
+  <script>
+    function popup(msg){
+      const p=document.getElementById('popup');
+      p.textContent=msg;
+      p.style.display='block';
+      setTimeout(()=>p.style.display='none',1800);
+    }
+    function applySelectBackground(n){
+      const sel=document.getElementById('levelSelect');
+      if(n===2){
+        sel.style.background=getComputedStyle(document.documentElement).getPropertyValue('--level2-bg')||'#ffd54f';
+        sel.style.color='#000';
+      } else {
+        sel.style.background='#ffffff'; sel.style.color='#000';
+      }
+    }
+    function localSelectChanged(){
+      const sel=document.getElementById('levelSelect');
+      applySelectBackground(parseInt(sel.value||1));
+      document.getElementById('nivelAtualDisplay').textContent=sel.value;
+      document.getElementById('levelBadge').textContent=sel.value;
+      document.getElementById('limiteAtual').textContent=(sel.value*100)+' ppm';
+    }
+    function setNivelOnline(){
+      const sel=document.getElementById('levelSelect');
+      popup('Nível definido: '+sel.value);
+      document.getElementById('nivelAtualDisplay').textContent=sel.value;
+      document.getElementById('levelBadge').textContent=sel.value;
+      document.getElementById('limiteAtual').textContent=(sel.value*100)+' ppm';
+    }
+    function toggleTheme(){
+      const body=document.body;
+      const icon=document.getElementById('themeIcon');
+      if(body.classList.contains('dark')){
+        body.classList.remove('dark'); body.classList.add('light'); icon.textContent='☀';
+      } else {
+        body.classList.remove('light'); body.classList.add('dark'); icon.textContent='☾';
+      }
+      const sel=document.getElementById('levelSelect');
+      applySelectBackground(parseInt(sel.value||1));
+    }
+    window.onload=function(){
+      document.getElementById('themeIcon').textContent=document.body.classList.contains('dark')?'☾':'☀';
+      applySelectBackground(parseInt(document.getElementById('levelSelect').value||1));
+    };
+  </script>
+</body>
+</html>
