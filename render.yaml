@@ -1,0 +1,5 @@
+services:
+  - type: web
+    name: esp8266-site
+    env: static
+    staticPublishPath: .
